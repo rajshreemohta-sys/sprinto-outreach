@@ -9,17 +9,23 @@
     "lint": "eslint"
   },
   "dependencies": {
+    "@google/genai": "^3.6.0",
+    "@neondatabase/serverless": "^1.2.1",
+    "next": "15.5.29",
+    "nodemailer": "^10.6.0",
     "react": "19.1.0",
     "react-dom": "19.1.0",
-    "next": "15.5.29"
+    "server-only": "^0.0.1"
   },
   "devDependencies": {
-    "typescript": "^5",
+    "@eslint/eslintrc": "^3",
     "@types/node": "^20",
+    "@types/nodemailer": "^8.0.2",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "15.5.29",
-    "@eslint/eslintrc": "^3"
+    "tsx": "^4.23.15",
+    "typescript": "^5"
   }
 }
