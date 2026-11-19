@@ -1,5 +1,7 @@
 # Sprinto Outreach Agent
 
+**Live:** https://sprinto-outreach-raina.vercel.app
+
 Paste company domains → the agent scrapes each site, qualifies it against Sprinto's ICP (with up to 3 logged web lookups),
 finds the right person via Hunter, writes 2 pain points, drafts an email from Raina, checks it, and sends it.
 **Emails only ever go to `MY_EMAIL`** (hard-coded server-side in `src/lib/mailer.ts`), never to the prospect.
