@@ -1,9 +1,7 @@
 import type { Metadata } from "next";
-import { Inter_Tight } from "next/font/google";
 import Link from "next/link";
 import "./globals.css";
 
-const font = Inter_Tight({ subsets: ["latin"], variable: "--font-sans", weight: ["400", "500", "600", "700"] });
 
 export const metadata: Metadata = {
   title: "Sprinto Outreach Agent",
@@ -15,7 +13,14 @@ export const dynamic = "force-dynamic";
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={font.variable}>
+    <html lang="en">
+      <head>
+        {/* Loaded by the browser (not at build time), so a Google Fonts hiccup can never break a deploy. */}
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
+        {/* eslint-disable-next-line @next/next/no-page-custom-font */}
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&display=swap" />
+      </head>
       <body>
         <div className="topbar">Internal tool · Emails are only ever sent to your own inbox (MY_EMAIL), never to prospects →</div>
         <nav className="nav">
