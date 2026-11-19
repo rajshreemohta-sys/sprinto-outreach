@@ -90,7 +90,6 @@ export default function RunPage() {
       <section className="hero">
         <div className="hero-in">
           <h1>Find the right companies.<br /><span className="lime">Reach the right people.</span></h1>
-          <p>Paste company domains. 2 companies at a time.</p>
           {config && <div className="notice">⚠ {config}</div>}
           <div className="input-card">
             <textarea value={text} onChange={(e) => setText(e.target.value)} placeholder={"acme.com\nexample.io\nstartup.in"} aria-label="Domains, one per line" />
