@@ -98,13 +98,18 @@ export type CertDetail = {
   domains: string[]; sources: string[]; note: string; looked_up: boolean;
 };
 const CERT_CANON: [keyof Pick<CertDetail, "soc2" | "iso" | "gdpr" | "hipaa" | "dpdp">, string, RegExp][] = [
-  ["soc2", "SOC 2", /soc\s*-?\s*(2|ii)(?![0-9i])/i],
+  // "AICPA" / "AICPA SOC" badges are SOC 2 badges (unless they explicitly say SOC 1 or SOC 3).
+  ["soc2", "SOC 2", /soc\s*-?\s*(2|ii)(?![0-9i])|aicpa(?![\s\S]{0,12}soc\s*-?\s*(1|3|i|iii)(?![0-9i]))/i],
   ["iso", "ISO 27001", /iso\s*\/?\s*(iec\s*)?27001/i],
   ["gdpr", "GDPR", /gdpr/i],
   ["hipaa", "HIPAA", /hipaa/i],
   ["dpdp", "DPDP", /dpdp|digital personal data protection/i],
 ];
-const canonCert = (n: string) => CERT_CANON.find(([, , re]) => re.test(n))?.[1] ?? n.trim();
+export const canonCert = (n: string) => CERT_CANON.find(([, , re]) => re.test(n))?.[1] ?? n.trim();
+// "SOC" with no type (e.g. a bare "SOC" badge, "SOC compliant") is ambiguous about SOC 2.
+export const AMBIGUOUS_SOC = /\bSOC\b(?!\s*-?\s*(1|2|3|i{1,3})(?![0-9a-z]))/i;
+const SOC_CONTEXT = new RegExp(`.{0,30}${AMBIGUOUS_SOC.source}.{0,30}`, "i");
+const SOC_1_OR_3 = /soc\s*-?\s*(1|3|i|iii)(?![0-9i])/i;
 
 /** Starting point from the site extraction: only POSITIVE statements count; everything else is unknown. */
 function certDetailFromExtraction(listed: string): CertDetail {
@@ -325,6 +330,21 @@ ${pages.map((p, i) => `[${i}] ${p.url}\n${p.text.slice(0, 4000)}`).join("\n\n")}
     (isOwn(pages[c.page_index].url) || ["trust_portal", "press_or_news"].includes(c.source_type)));
   const droppedList = res.claims.filter((c) => !claims.includes(c)).map((c) => `"${plain(c.quote).slice(0, 60)}" (${!pages[c.page_index] ? "no such page" : !isVerbatim(c.quote, pages[c.page_index].text) ? "not exact text on " + pages[c.page_index].url : "directory/vendor page"})`);
   const dropped = droppedList.length;
+  // Badges are read by code, not the model: a known certification badge counts as held (e.g. "AICPA" → SOC 2).
+  pages.forEach((p, i) => {
+    if (!p.url.endsWith("(badges in page HTML)")) return;
+    for (const line of p.text.split("\n")) {
+      const label = line.replace(/^Badge on [^:]+:\s*/, "").trim();
+      const canon = canonCert(label);
+      if (CERT_CANON.some(([, l]) => l === canon) && !claims.some((c) => c.page_index === i && canonCert(c.cert) === canon))
+        claims.push({ cert: canon, status: "holds", quote: label, page_index: i, source_type: "own_site" });
+    }
+  });
+  // Any source that mentions SOC without saying which one is ambiguous about SOC 2.
+  const ambiguousSoc = [
+    ...claims.filter((c) => /\bsoc\b/i.test(c.cert) && canonCert(c.cert) !== "SOC 2" && !SOC_1_OR_3.test(c.cert)).map((c) => `"${plain(c.cert)}" on ${pages[c.page_index].url}`),
+    ...pages.filter((p) => AMBIGUOUS_SOC.test(p.text)).map((p) => `"${(p.text.match(SOC_CONTEXT) ?? [""])[0].trim()}" on ${p.url}`),
+  ];
 
   const d: CertDetail = { ...empty };
   const heldSet = new Set<string>(), notSet = new Set<string>();
@@ -336,12 +356,15 @@ ${pages.map((p, i) => `[${i}] ${p.url}\n${p.text.slice(0, 4000)}`).join("\n\n")}
   const li = res.complete_list_page_index;
   const listPage = li >= 0 && pages[li] && isOwn(pages[li].url) ? pages[li] : null;
   if (listPage) for (const k of ["soc2", "iso"] as const) if (d[k] === "unknown") d[k] = "not_held";
+  // Ambiguous about SOC 2 → never "not held"; it stays unknown (G3 escalates if it can't decide).
+  const socAmbiguityNote = ambiguousSoc.length && d.soc2 === "not_held" ? ` SOC 2 set to unknown (ambiguous SOC mention: ${ambiguousSoc.slice(0, 2).join("; ")}).` : "";
+  if (socAmbiguityNote) d.soc2 = "unknown";
   d.held = [...heldSet];
   const cite = (c: (typeof claims)[number]) => `${canonCert(c.cert)} ${c.status.replace("_", " ")}: "${plain(c.quote).slice(0, 80)}" — ${pages[c.page_index].url}`;
   d.sources = [...new Set([...claims.map((c) => pages[c.page_index].url), ...(listPage ? [listPage.url] : [])])];
   d.note = !claims.length && !listPage
     ? `Nothing found anywhere (read ${pages.length} page(s): own domains ${hosts.map((h) => h.host).join(", ")} + ${web.pages.length} page(s) cited by web search) → unknown.${dropped ? ` Dropped ${dropped} claim(s): ${droppedList.join("; ")}.` : ""}`
-    : `${claims.map(cite).join("; ")}${listPage ? `${claims.length ? "; " : ""}full certification list on ${listPage.url} (anything not on it counts as not held)` : ""}${dropped ? `; dropped ${dropped} claim(s): ${droppedList.join("; ")}` : ""}.`;
+    : `${claims.map(cite).join("; ")}${listPage ? `${claims.length ? "; " : ""}full certification list on ${listPage.url} (anything not on it counts as not held)` : ""}${dropped ? `; dropped ${dropped} claim(s): ${droppedList.join("; ")}` : ""}.${socAmbiguityNote}`;
   return { detail: d, queries: web.queries, pagesRead: pages.length };
 }
 
